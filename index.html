@@ -4,44 +4,60 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Oak Ridge Heating Oil Price Trends</title>
-  <!-- Chart.js CDN -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     :root {
       color-scheme: dark;
     }
-    body {
+    * {
+      box-sizing: border-box;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-      margin: 0.75rem;
       background-color: #1c1c1c;
       color: #f1f3f5;
     }
+    body {
+      padding: clamp(0.4rem, 2vw, 1.5rem);
+      display: flex;
+      flex-direction: column;
+    }
     .container {
+      width: 100%;
       max-width: 900px;
       margin: 0 auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
       background-color: rgba(255, 255, 255, 0.05);
-      padding: 1.5rem;
+      padding: clamp(0.65rem, 3vw, 1.75rem);
       border-radius: 10px;
     }
     h1 {
-      margin-top: 0;
+      margin: 0 0 0.25rem 0;
       color: #ffffff;
-      font-size: 1.8rem;
+      font-size: clamp(1rem, 4.2vw, 1.65rem);
+      line-height: 1.2;
     }
     .subtitle {
-      color: #ced4da;
-      margin-bottom: 2rem;
-      font-size: 0.95rem;
+      color: #adb5bd;
+      margin-bottom: clamp(0.5rem, 2vw, 1.25rem);
+      font-size: clamp(0.75rem, 2.8vw, 0.95rem);
     }
     .chart-box {
       position: relative;
       width: 100%;
-      height: 400px;
+      flex: 1;
+      min-height: 210px;
     }
     #error-message {
       color: #ff6b6b;
       font-weight: bold;
       display: none;
+      font-size: 0.85rem;
     }
   </style>
 </head>
@@ -65,31 +81,41 @@
         }
         const data = await response.json();
 
-        const labels = data.map(item => item.date);
+        const isCompact = () => window.innerWidth < 500;
+
+        // Shorten dates to MM-DD on narrow screens
+        const formatLabels = () => data.map(item =>
+          isCompact() ? item.date.slice(5) : item.date
+        );
+
         const cashPrices = data.map(item => item.lowest_cash);
         const ccPrices = data.map(item => item.lowest_cc);
 
         const ctx = document.getElementById('priceChart').getContext('2d');
-        new Chart(ctx, {
+        const chart = new Chart(ctx, {
           type: 'line',
           data: {
-            labels: labels,
+            labels: formatLabels(),
             datasets: [
               {
-                label: 'Lowest Cash Price ($)',
+                label: 'Cash ($)',
                 data: cashPrices,
                 borderColor: '#40c057',
                 backgroundColor: 'rgba(64, 192, 87, 0.15)',
                 borderWidth: 2,
+                pointRadius: isCompact() ? 2 : 3.5,
+                pointHoverRadius: 5,
                 tension: 0.2,
                 fill: true
               },
               {
-                label: 'Lowest Credit Card Price ($)',
+                label: 'Credit Card ($)',
                 data: ccPrices,
                 borderColor: '#339af0',
                 backgroundColor: 'rgba(51, 154, 240, 0.15)',
                 borderWidth: 2,
+                pointRadius: isCompact() ? 2 : 3.5,
+                pointHoverRadius: 5,
                 tension: 0.2,
                 fill: true
               }
@@ -98,14 +124,33 @@
           options: {
             responsive: true,
             maintainAspectRatio: false,
+            onResize: (chartInstance) => {
+              const compact = isCompact();
+              chartInstance.data.labels = formatLabels();
+              chartInstance.data.datasets.forEach(ds => {
+                ds.pointRadius = compact ? 2 : 3.5;
+              });
+              chartInstance.options.scales.y.title.display = !compact;
+              chartInstance.options.scales.x.title.display = !compact;
+              chartInstance.options.scales.x.ticks.maxTicksLimit = compact ? 6 : 12;
+              chartInstance.options.plugins.legend.labels.font.size = compact ? 11 : 13;
+              chartInstance.options.scales.x.ticks.font.size = compact ? 10 : 12;
+              chartInstance.options.scales.y.ticks.font.size = compact ? 10 : 12;
+            },
             plugins: {
               legend: {
                 labels: {
-                  color: '#f1f3f5'
+                  color: '#f1f3f5',
+                  boxWidth: 14,
+                  font: { size: isCompact() ? 11 : 13 }
                 }
               },
               tooltip: {
                 callbacks: {
+                  title: function(items) {
+                    // Always show full YYYY-MM-DD in tooltip
+                    return data[items[0].dataIndex].date;
+                  },
                   label: function(context) {
                     return context.dataset.label + ': $' + context.raw.toFixed(2);
                   }
@@ -115,12 +160,13 @@
             scales: {
               y: {
                 title: {
-                  display: true,
+                  display: !isCompact(),
                   text: 'Price per Gallon ($)',
                   color: '#ced4da'
                 },
                 ticks: {
                   color: '#ced4da',
+                  font: { size: isCompact() ? 10 : 12 },
                   callback: function(value) {
                     return '$' + value.toFixed(2);
                   }
@@ -131,12 +177,16 @@
               },
               x: {
                 title: {
-                  display: true,
+                  display: !isCompact(),
                   text: 'Date',
                   color: '#ced4da'
                 },
                 ticks: {
-                  color: '#ced4da'
+                  color: '#ced4da',
+                  maxRotation: 0,
+                  autoSkip: true,
+                  maxTicksLimit: isCompact() ? 6 : 12,
+                  font: { size: isCompact() ? 10 : 12 }
                 },
                 grid: {
                   color: 'rgba(255, 255, 255, 0.1)'
