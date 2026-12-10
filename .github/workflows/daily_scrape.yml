@@ -3,7 +3,7 @@ name: Daily Oil Price Scraper
 on:
   schedule:
     # Runs daily at 12:00 UTC (8:00 AM EDT)
-    - cron: '0 12 * * *'
+    - cron: '23 17 * * *'
   # Allows you to manually trigger the script anytime from the Actions tab
   workflow_dispatch:
 
