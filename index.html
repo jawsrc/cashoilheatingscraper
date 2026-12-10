@@ -15,7 +15,7 @@
     html, body {
       margin: 0;
       padding: 0;
-      height: 100%;
+      min-height: 100%;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       background-color: #1c1c1c;
       color: #f1f3f5;
@@ -29,7 +29,6 @@
       width: 100%;
       max-width: 900px;
       margin: 0 auto;
-      flex: 1;
       display: flex;
       flex-direction: column;
       background-color: rgba(255, 255, 255, 0.05);
@@ -50,8 +49,54 @@
     .chart-box {
       position: relative;
       width: 100%;
-      flex: 1;
-      min-height: 210px;
+      height: clamp(200px, 38vh, 320px);
+    }
+    .table-section {
+      margin-top: clamp(0.85rem, 2.5vw, 1.5rem);
+      padding-top: clamp(0.75rem, 2vw, 1.25rem);
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .table-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 0.5rem;
+      gap: 0.5rem;
+    }
+    .table-title {
+      font-size: clamp(0.85rem, 3.2vw, 1.1rem);
+      font-weight: 600;
+      color: #ffffff;
+    }
+    .table-date {
+      font-size: clamp(0.72rem, 2.5vw, 0.85rem);
+      color: #adb5bd;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: clamp(0.78rem, 2.8vw, 0.92rem);
+    }
+    th, td {
+      padding: clamp(0.35rem, 1.4vw, 0.55rem) clamp(0.5rem, 2vw, 0.75rem);
+      text-align: left;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    th {
+      color: #adb5bd;
+      font-weight: 600;
+      background-color: rgba(255, 255, 255, 0.04);
+    }
+    td.cash-col {
+      color: #51cf66;
+      font-weight: 600;
+    }
+    td.cc-col {
+      color: #4dabf7;
+      font-weight: 600;
+    }
+    tr:last-child td {
+      border-bottom: none;
     }
     #error-message {
       color: #ff6b6b;
@@ -70,10 +115,72 @@
     <div class="chart-box">
       <canvas id="priceChart"></canvas>
     </div>
+
+    <div class="table-section" id="tier-section" style="display: none;">
+      <div class="table-header">
+        <span class="table-title">Best Dealer Pricing by Gallon Tier</span>
+        <span class="table-date" id="tier-date"></span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Gallons</th>
+            <th>Cash Price/Gal</th>
+            <th>Credit Card Price/Gal</th>
+          </tr>
+        </thead>
+        <tbody id="tier-table-body"></tbody>
+      </table>
+    </div>
   </div>
 
   <script>
-    async function initChart() {
+    async function loadTierTable(latestDate) {
+      try {
+        const csvResp = await fetch(`csv/prices_${latestDate}.csv`);
+        if (!csvResp.ok) return;
+
+        const csvText = await csvResp.text();
+        const lines = csvText.trim().split(/\r?\n/).slice(1); // Skip header
+        const tiers = new Map();
+
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const [paymentType, gallonTier, price] = line.split(',').map(s => s.trim());
+          if (!tiers.has(gallonTier)) {
+            tiers.set(gallonTier, { cash: '—', cc: '—' });
+          }
+          const entry = tiers.get(gallonTier);
+          if (paymentType.toLowerCase() === 'cash') {
+            entry.cash = price;
+          } else if (paymentType.toLowerCase().includes('credit')) {
+            entry.cc = price;
+          }
+        }
+
+        const tbody = document.getElementById('tier-table-body');
+        tbody.innerHTML = '';
+
+        tiers.forEach((prices, tier) => {
+          const row = document.createElement('tr');
+          row.innerHTML = `
+            <td>${tier}</td>
+            <td class="cash-col">${prices.cash}</td>
+            <td class="cc-col">${prices.cc}</td>
+          `;
+          tbody.appendChild(row);
+        });
+
+        if (tiers.size > 0) {
+          document.getElementById('tier-date').textContent = `Updated ${latestDate}`;
+          document.getElementById('tier-section').style.display = 'block';
+        }
+      } catch (e) {
+        console.warn('Could not load daily CSV tier breakdown:', e);
+      }
+    }
+
+    async function initDashboard() {
       try {
         const response = await fetch('history.json');
         if (!response.ok) {
@@ -82,8 +189,6 @@
         const data = await response.json();
 
         const isCompact = () => window.innerWidth < 500;
-
-        // Shorten dates to MM-DD on narrow screens
         const formatLabels = () => data.map(item =>
           isCompact() ? item.date.slice(5) : item.date
         );
@@ -92,7 +197,7 @@
         const ccPrices = data.map(item => item.lowest_cc);
 
         const ctx = document.getElementById('priceChart').getContext('2d');
-        const chart = new Chart(ctx, {
+        new Chart(ctx, {
           type: 'line',
           data: {
             labels: formatLabels(),
@@ -148,7 +253,6 @@
               tooltip: {
                 callbacks: {
                   title: function(items) {
-                    // Always show full YYYY-MM-DD in tooltip
                     return data[items[0].dataIndex].date;
                   },
                   label: function(context) {
@@ -195,13 +299,19 @@
             }
           }
         });
+
+        // Load latest gallon-tier table from csv/prices_YYYY-MM-DD.csv
+        if (data.length > 0) {
+          const latestDate = data[data.length - 1].date;
+          await loadTierTable(latestDate);
+        }
       } catch (err) {
         console.error(err);
         document.getElementById('error-message').style.display = 'block';
       }
     }
 
-    initChart();
+    initDashboard();
   </script>
 
 </body>
