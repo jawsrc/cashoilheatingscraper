@@ -283,5 +283,10 @@
     "date": "2026-12-08",
     "lowest_cash": 3.85,
     "lowest_cc": 3.85
+  },
+  {
+    "date": "2026-12-10",
+    "lowest_cash": 3.78,
+    "lowest_cc": 3.78
   }
 ]
